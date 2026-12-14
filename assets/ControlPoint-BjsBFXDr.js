@@ -1,0 +1,1 @@
+import{_ as t,m as r,a as e}from"./assets-DIn8NKxS.js";import{f as s}from"./Clonable-CrFWISW9.js";import{_ as i}from"./Point-DlsyOPb2.js";let o=class extends s{constructor(p){super(p),this.sourcePoint=null,this.mapPoint=null}};t([r()],o.prototype,"sourcePoint",void 0),t([r({type:i})],o.prototype,"mapPoint",void 0),o=t([e("esri.layers.support.ControlPoint")],o);export{o as p};
