@@ -12,6 +12,11 @@ const EMPTY_FILTERS: CensusFilters = { governorate: null, wilayat: null, farmId:
 
 type DatasetKey = "farms" | "points" | "polygons";
 
+function farmNumber(farmId: string): number {
+  const match = String(farmId ?? "").match(/(\d+)/);
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+}
+
 export function DataExplorer() {
   const { loading, farms, treePoints, treePolygons, filterOptions } = useCensusData();
   const [dataset, setDataset] = useState<DatasetKey>("farms");
@@ -20,12 +25,15 @@ export function DataExplorer() {
 
   const filteredFarms = useMemo(
     () =>
-      farms.filter(
+      [...farms].filter(
         (f) =>
           (!filters.governorate || f.governorate === filters.governorate) &&
           (!filters.wilayat || f.wilayat === filters.wilayat) &&
           (!filters.farmId || f.farmId === filters.farmId)
-      ),
+      ).sort((a, b) => {
+        const numeric = farmNumber(a.farmId) - farmNumber(b.farmId);
+        return numeric !== 0 ? numeric : a.farmId.localeCompare(b.farmId);
+      }),
     [farms, filters]
   );
 
@@ -52,20 +60,6 @@ export function DataExplorer() {
       ),
     [treePolygons, filters]
   );
-
-  const quality = useMemo(() => {
-    const unknownTreeTypes = [...treePoints, ...treePolygons].filter((r) =>
-      !r.treeType || r.treeType.trim().toLowerCase() === "unknown"
-    ).length;
-    const missingFarmLinks = [...treePoints, ...treePolygons].filter((r) => !r.farmId?.trim()).length;
-    const missingAreaNames = [...farms, ...treePoints, ...treePolygons].filter(
-      (r) => !r.governorate?.trim() || !r.wilayat?.trim()
-    ).length;
-    const invalidCoordinates = treePoints.filter(
-      (r) => !Number.isFinite(r.longitude) || !Number.isFinite(r.latitude)
-    ).length;
-    return { unknownTreeTypes, missingFarmLinks, missingAreaNames, invalidCoordinates };
-  }, [farms, treePoints, treePolygons]);
 
   const farmColumns: DataTableColumn<FarmBoundary>[] = [
     { key: "farmId", label: "Farm ID" },
@@ -158,32 +152,8 @@ export function DataExplorer() {
               <div className="data-schema-item" key={item.file}>
                 <div><strong>{item.layer}</strong><span>{item.geometry}</span></div>
                 <b>{item.records.toLocaleString()}</b>
-                <small>{item.fields}</small>
               </div>
             ))}
-          </div>
-        </section>
-
-        <section className="quality-strip" aria-label="Data quality overview">
-          <div className="quality-card">
-            <span>Unknown tree types</span>
-            <strong>{quality.unknownTreeTypes.toLocaleString()}</strong>
-            <small>Records needing classification</small>
-          </div>
-          <div className="quality-card">
-            <span>Missing farm links</span>
-            <strong>{quality.missingFarmLinks.toLocaleString()}</strong>
-            <small>Vegetation records without Farm ID</small>
-          </div>
-          <div className="quality-card">
-            <span>Missing area names</span>
-            <strong>{quality.missingAreaNames.toLocaleString()}</strong>
-            <small>Governorate or Wilayat missing</small>
-          </div>
-          <div className="quality-card">
-            <span>Invalid coordinates</span>
-            <strong>{quality.invalidCoordinates.toLocaleString()}</strong>
-            <small>Point records to review</small>
           </div>
         </section>
 

@@ -33,6 +33,8 @@ export interface AgriMapHandle {
   zoomToTree: (treeId: string) => Promise<SelectedMapFeature | null>;
   highlightFeature: (graphic: __esri.Graphic) => void;
   clearFeatureHighlight: () => void;
+  /** Re-draws previously added trees/areas (from localStorage) without rebuilding the map. */
+  restoreAdded: (trees: TreePoint[], areas: TreePolygon[]) => void;
   destroy: () => void;
 }
 
@@ -81,6 +83,15 @@ function treePolygonRenderer() {
       };
     }),
   };
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -143,31 +154,11 @@ function agriculturalFieldRenderer() {
 }
 
 function operationalRenderer(def: (typeof OPERATIONAL_LAYER_DEFINITIONS)[number]) {
-  if (def.key === "agriculturalFields") return agriculturalFieldRenderer();
-  if (def.key === "streets") {
-    return { type: "simple", symbol: { type: "simple-line", color: def.color, width: 2.6, style: "solid" } };
-  }
-  if (def.geometry === "point") {
-    return { type: "simple", symbol: { type: "simple-marker", color: def.color, size: 9, outline: { color: "#ffffff", width: 1 } } };
-  }
-  const styles: Record<string, string> = {
-    animalPens: "backward-diagonal",
-    buildings: "solid",
-    greenhouses: "forward-diagonal",
-    shadeHouses: "cross",
-    solarPanels: "diagonal-cross",
-    landCover: "vertical",
-  };
-  const alpha = def.key === "buildings" ? 0.18 : 0.10;
-  return {
-    type: "simple",
-    symbol: {
-      type: "simple-fill",
-      style: styles[def.key] ?? "solid",
-      color: [...hexToRgb(def.color), alpha],
-      outline: { color: def.color, width: def.key === "greenhouses" ? 1.8 : 1.4 },
-    },
-  };
+  if (def.key === "streets") return { type: "simple", symbol: { type: "simple-line", color: def.color, width: 2.8, style: "solid" } };
+  if (def.geometry === "point") return { type: "simple", symbol: { type: "simple-marker", color: def.color, size: 10, outline: { color: "#fff", width: 1.4 } } };
+  const outlineStyles: Record<string, string> = { agriculturalFields: "solid", animalPens: "short-dot", buildings: "short-dash", landCover: "long-dash", greenhouses: "solid", shadeHouses: "dash-dot", solarPanels: "short-dash-dot" };
+  const widths: Record<string, number> = { agriculturalFields: 2.1, animalPens: 2.1, buildings: 1.9, landCover: 2.2, greenhouses: 2.5, shadeHouses: 2.1, solarPanels: 2.1 };
+  return { type: "simple", symbol: { type: "simple-fill", style: "solid", color: [...hexToRgb(def.color), 0.045], outline: { color: def.color, width: widths[def.key] ?? 2, style: outlineStyles[def.key] ?? "solid" } } };
 }
 
 export async function createAgriMapView(
@@ -318,6 +309,7 @@ export async function createAgriMapView(
         geometry: { type: "polygon", rings: farm.rings, spatialReference: { wkid: 4326 } } as any,
         symbol: farmBoundarySymbol as any,
         attributes: {
+          ...(farm.rawAttributes ?? {}),
           Farm_ID: farm.farmId,
           Governorate: farm.governorate,
           Wilayat: farm.wilayat,
@@ -343,6 +335,7 @@ export async function createAgriMapView(
         geometry: { type: "polygon", rings: area.rings, spatialReference: { wkid: 4326 } } as any,
         symbol: { type: "simple-fill", style: hatch.arcgisStyle, color: [...hexToRgb(hatch.color), 0.62], outline: { color: hatch.color, width: 1.2 } } as any,
         attributes: {
+          ...(area.rawAttributes ?? {}),
           Tree_Type: area.treeType,
           Tree_Count: area.treeCount,
           Governorate: area.governorate,
@@ -467,7 +460,21 @@ export async function createAgriMapView(
           // This makes rectangle/polygon selections work even when the sketch only
           // overlaps part of a farm boundary.
           const sketchGeometry = event.graphic.geometry;
+          // Cheap bounding-box pre-filter so we only build/test geometries that
+          // could possibly intersect the drawn shape (keeps big datasets fast).
+          const geoSketch: any = view.spatialReference.isWebMercator ? webMercatorToGeographic(sketchGeometry) : sketchGeometry;
+          const bx = geoSketch.extent;
+          const pad = 1e-6;
+          const pointInBox = (lon: number, lat: number) =>
+            !bx || (lon >= bx.xmin - pad && lon <= bx.xmax + pad && lat >= bx.ymin - pad && lat <= bx.ymax + pad);
+          const ringsTouchBox = (rings: number[][][]) => {
+            if (!bx) return true;
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            for (const ring of rings) for (const [x, y] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+            return !(x1 < bx.xmin - pad || x0 > bx.xmax + pad || y1 < bx.ymin - pad || y0 > bx.ymax + pad);
+          };
           const selectedFarmIds = data.farms
+            .filter((farm) => ringsTouchBox(farm.rings))
             .filter((farm) => {
               const geographicFarm = new Polygon({ rings: farm.rings, spatialReference: { wkid: 4326 } });
               const farmGeometry = view.spatialReference.isWebMercator ? geographicToWebMercator(geographicFarm) : geographicFarm;
@@ -476,6 +483,7 @@ export async function createAgriMapView(
             .map((farm) => farm.farmId);
 
           const selectedTreeIds = data.treePoints
+            .filter((tree) => pointInBox(tree.longitude, tree.latitude))
             .filter((tree) => {
               const geographicPoint = new Point({ longitude: tree.longitude, latitude: tree.latitude, spatialReference: { wkid: 4326 } });
               const pointGeometry = view.spatialReference.isWebMercator ? geographicToWebMercator(geographicPoint) : geographicPoint;
@@ -484,6 +492,7 @@ export async function createAgriMapView(
             .map((tree) => tree.treeId);
 
           const selectedAreaIds = data.treePolygons
+            .filter((area) => ringsTouchBox(area.rings))
             .filter((area) => {
               const geographicArea = new Polygon({ rings: area.rings, spatialReference: { wkid: 4326 } });
               const areaGeometry = view.spatialReference.isWebMercator ? geographicToWebMercator(geographicArea) : geographicArea;
@@ -570,7 +579,7 @@ export async function createAgriMapView(
         const locationText = options.farm
           ? `${options.farm.wilayat || "Unknown Wilayat"}, ${options.farm.governorate || "Unknown Governorate"}${options.farm.farmId ? ` · Farm ${options.farm.farmId}` : ""}`
           : "Outside a mapped farm";
-        const optionMarkup = existingTypes.map((type) => `<option value="${String(type).replace(/"/g, "&quot;")}">${type}</option>`).join("");
+        const optionMarkup = existingTypes.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`).join("");
         overlay.innerHTML = `
           <div class="agri-feature-editor-dialog" role="dialog" aria-modal="true" aria-label="Add census feature">
             <div class="agri-feature-editor-head">
@@ -586,7 +595,7 @@ export async function createAgriMapView(
             </label>
             <label class="agri-editor-field">
               <span>Location</span>
-              <input value="${locationText.replace(/"/g, "&quot;")}" readonly />
+              <input value="${escapeHtml(locationText)}" readonly />
             </label>
             <label class="agri-editor-field">
               <span>Coordinates</span>
@@ -774,6 +783,7 @@ export async function createAgriMapView(
         geometry: { type: "point", longitude: tree.longitude, latitude: tree.latitude } as any,
         symbol: pictureTreePointSymbol(tree.treeType) as any,
         attributes: {
+          ...(tree.rawAttributes ?? {}),
           Tree_Type: tree.treeType,
           Latitude: tree.latitude,
           Longitude: tree.longitude,
@@ -947,6 +957,25 @@ export async function createAgriMapView(
     };
   }
 
+  function restoreAdded(trees: TreePoint[], areas: TreePolygon[]) {
+    const toView = (g: any) => (view.spatialReference.isWebMercator ? geographicToWebMercator(g) : g);
+    for (const t of trees) {
+      editLayer.add(new Graphic({
+        geometry: toView(new Point({ longitude: t.longitude, latitude: t.latitude, spatialReference: { wkid: 4326 } })),
+        symbol: pictureTreePointSymbol(t.treeType) as any,
+        attributes: { Tree_ID: t.treeId, Farm_ID: t.farmId, Tree_Type: t.treeType, Governorate: t.governorate, Wilayat: t.wilayat, Longitude: t.longitude, Latitude: t.latitude },
+      }));
+    }
+    for (const a of areas) {
+      const hatch = getPolygonHatch(a.treeType);
+      editLayer.add(new Graphic({
+        geometry: toView(new Polygon({ rings: a.rings, spatialReference: { wkid: 4326 } })),
+        symbol: { type: "simple-fill", style: hatch.arcgisStyle, color: [...hexToRgb(hatch.color), 0.62], outline: { color: hatch.color, width: 1.6 } } as any,
+        attributes: { Area_ID: a.areaId, Farm_ID: a.farmId, Tree_Type: a.treeType, Tree_Count: a.treeCount, Area_Ha: a.areaHa, Governorate: a.governorate, Wilayat: a.wilayat },
+      }));
+    }
+  }
+
   function destroy() {
     if (refreshTimer !== null) window.clearTimeout(refreshTimer);
     view.destroy();
@@ -967,6 +996,7 @@ export async function createAgriMapView(
     zoomToTree,
     highlightFeature,
     clearFeatureHighlight,
+    restoreAdded,
     destroy,
   };
 }

@@ -22,7 +22,7 @@ type CompareBy = "governorate" | "wilayat" | "farm" | "treeType";
 export function Statistics() {
   const { loading, farms, treePoints, treePolygons, filterOptions } = useCensusData();
   const [filters, setFilters] = useState<CensusFilters>(EMPTY_FILTERS);
-  const [compareBy, setCompareBy] = useState<CompareBy>("wilayat");
+  const [compareBy, setCompareBy] = useState<CompareBy>("treeType");
 
   const stats = useFilteredStatistics(farms, treePoints, treePolygons, filters, null);
 
@@ -38,6 +38,19 @@ export function Statistics() {
         .slice(0, 15)
         .map((f) => ({ label: f.farmId, trees: f.totalTrees, area: hectaresToSquareMeters(f.farmAreaHa) })),
     [farmSummaries]
+  );
+
+  const vegetationByType = useMemo(
+    () => stats.treesByType.filter((item) => String(item.treeType ?? "").trim()),
+    [stats.treesByType]
+  );
+  const vegetationByWilayat = useMemo(
+    () => stats.treesByWilayat.filter((item) => String(item.wilayat ?? "").trim()),
+    [stats.treesByWilayat]
+  );
+  const vegetationByGovernorate = useMemo(
+    () => stats.treesByGovernorate.filter((item) => String(item.governorate ?? "").trim()),
+    [stats.treesByGovernorate]
   );
 
   if (loading) {
@@ -87,10 +100,10 @@ export function Statistics() {
             value={compareBy}
             onChange={(e) => setCompareBy(e.target.value as CompareBy)}
           >
-            <option value="governorate">Governorate</option>
-            <option value="wilayat">Wilayat</option>
-            <option value="farm">Farm (top 15 by vegetation count)</option>
             <option value="treeType">Vegetation Type</option>
+            <option value="wilayat">Wilayat</option>
+            <option value="governorate">Governorate</option>
+            <option value="farm">Farm (top 15 by vegetation count)</option>
           </select>
         </div>
 
@@ -98,11 +111,11 @@ export function Statistics() {
           <div className="panel analytics-panel">
             <div className="panel-title">Vegetation by Governorate</div>
             <ResponsiveContainer width="100%" height={380}>
-              <BarChart data={stats.treesByGovernorate}>
+              <BarChart data={vegetationByGovernorate}>
                 <XAxis dataKey="governorate" tick={AXIS_STYLE} axisLine={false} tickLine={false} />
                 <YAxis tick={AXIS_STYLE} axisLine={false} tickLine={false} />
                 <Tooltip formatter={(v: number) => v.toLocaleString()} />
-                <Bar dataKey="count" name="Vegetation" fill="#7A875F" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="count" name="Vegetation" fill="#7A875F" radius={[6, 6, 0, 0]} maxBarSize={110} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -112,11 +125,11 @@ export function Statistics() {
           <div className="panel analytics-panel">
             <div className="panel-title">Vegetation by Wilayat</div>
             <ResponsiveContainer width="100%" height={380}>
-              <BarChart data={stats.treesByWilayat}>
+              <BarChart data={vegetationByWilayat}>
                 <XAxis dataKey="wilayat" tick={AXIS_STYLE} axisLine={false} tickLine={false} />
                 <YAxis tick={AXIS_STYLE} axisLine={false} tickLine={false} />
                 <Tooltip formatter={(v: number) => v.toLocaleString()} />
-                <Bar dataKey="count" name="Vegetation" fill="#A9C91B" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="count" name="Vegetation" fill="#A9C91B" radius={[6, 6, 0, 0]} maxBarSize={110} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -130,7 +143,7 @@ export function Statistics() {
                 <XAxis type="number" tick={AXIS_STYLE} axisLine={false} tickLine={false} />
                 <YAxis type="category" dataKey="label" tick={AXIS_STYLE} width={70} axisLine={false} tickLine={false} />
                 <Tooltip formatter={(v: number) => v.toLocaleString()} />
-                <Bar dataKey="trees" name="Vegetation" fill="#59664D" radius={[0, 6, 6, 0]} />
+                <Bar dataKey="trees" name="Vegetation" fill="#59664D" radius={[0, 6, 6, 0]} maxBarSize={26} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -140,11 +153,11 @@ export function Statistics() {
           <div className="panel analytics-panel">
             <div className="panel-title">Vegetation by Type</div>
             <ResponsiveContainer width="100%" height={380}>
-              <BarChart data={stats.treesByType}>
+              <BarChart data={vegetationByType}>
                 <XAxis dataKey="treeType" tick={AXIS_STYLE} axisLine={false} tickLine={false} interval={0} angle={-30} textAnchor="end" height={70} />
                 <YAxis tick={AXIS_STYLE} axisLine={false} tickLine={false} />
                 <Tooltip formatter={(v: number) => v.toLocaleString()} />
-                <Bar dataKey="count" name="Vegetation" fill="#93A55D" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="count" name="Vegetation" fill="#93A55D" radius={[6, 6, 0, 0]} maxBarSize={84} />
               </BarChart>
             </ResponsiveContainer>
           </div>

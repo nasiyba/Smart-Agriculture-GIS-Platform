@@ -2066,3 +2066,213 @@
   font-size: 10.5px;
   color: #4c5747;
 }
+
+/* ===== CURRENT PROJECT: unified right-panel + farm chart fix ===== */
+.hero-legend-panel {
+  position: absolute !important;
+  top: 78px !important;
+  right: 18px !important;
+  bottom: auto !important;
+  width: 350px !important;
+  max-width: 350px !important;
+  height: 310px !important;
+  min-height: 310px !important;
+  max-height: 310px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.hero-legend-panel > *,
+.hero-legend-panel .panel,
+.hero-legend-panel .tree-legend-panel {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  box-sizing: border-box !important;
+}
+.hero-legend-panel .panel-scroll-body {
+  height: calc(100% - 34px) !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+.hero-info-panel {
+  position: absolute !important;
+  top: 402px !important;
+  right: 18px !important;
+  bottom: 14px !important;
+  width: 350px !important;
+  max-width: 350px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.hero-info-panel > *,
+.hero-info-panel .panel,
+.hero-info-panel .info-unified-panel {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.hero-info-panel .panel-scroll-body {
+  height: calc(100% - 46px) !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding-right: 8px !important;
+  padding-bottom: 18px !important;
+  box-sizing: border-box !important;
+}
+
+.hero-info-panel .farm-chart-block {
+  width: 100% !important;
+  margin-top: 8px !important;
+  padding-bottom: 6px !important;
+}
+.hero-info-panel .farm-type-chart-scroll {
+  width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  padding-bottom: 2px !important;
+}
+.hero-info-panel .farm-type-chart-inner {
+  margin: 0 auto !important;
+}
+.hero-info-panel .recharts-tooltip-cursor { display: none !important; }
+
+/* Keep the labels/counts visible below the chart. */
+.farm-type-breakdown-list {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 7px 12px !important;
+  margin-top: 4px !important;
+  padding: 0 2px 8px !important;
+}
+
+@media (max-height: 850px) {
+  .hero-legend-panel {
+    top: 70px !important;
+    height: 285px !important;
+    min-height: 285px !important;
+    max-height: 285px !important;
+  }
+  .hero-info-panel {
+    top: 368px !important;
+    bottom: 10px !important;
+  }
+}
+
+
+/* ===== 2026-10-07 compact info panel + B12 legend cleanup ===== */
+/* Farm/Area info should be content-sized and pinned to the lower-right.
+   It grows only until the available maximum, then scrolls internally. */
+.hero-info-panel {
+  top: auto !important;
+  bottom: 14px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: calc(100% - 408px) !important;
+  overflow: visible !important;
+}
+.hero-info-panel > *,
+.hero-info-panel .panel,
+.hero-info-panel .info-unified-panel {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+}
+.hero-info-panel .panel-scroll-body {
+  height: auto !important;
+  max-height: 345px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding-bottom: 10px !important;
+}
+/* The duplicate dot/name/count list under the farm chart is intentionally removed. */
+.farm-type-breakdown-list { display: none !important; }
+
+@media (max-height: 850px) {
+  .hero-info-panel {
+    top: auto !important;
+    bottom: 10px !important;
+    max-height: calc(100% - 365px) !important;
+  }
+  .hero-info-panel .panel-scroll-body { max-height: 300px !important; }
+}
+
+
+/* ===== INFO DIRECTLY UNDER LEGEND - AUTO HEIGHT ===== */
+
+.hero-legend-panel {
+  position: absolute !important;
+  top: 82px !important;
+  right: 18px !important;
+  bottom: auto !important;
+  width: 350px !important;
+  height: 370px !important;
+  min-height: 370px !important;
+  max-height: 370px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+.hero-info-panel {
+  position: absolute !important;
+  top: 464px !important;
+  right: 18px !important;
+  bottom: auto !important;
+  left: auto !important;
+  width: 350px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: calc(100% - 482px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  margin: 0 !important;
+  transform: none !important;
+  box-sizing: border-box !important;
+}
+
+.hero-info-panel > *,
+.hero-info-panel .panel,
+.hero-info-panel .info-unified-panel,
+.hero-info-panel .farm-info-panel,
+.hero-info-panel .area-analysis-panel,
+.hero-info-panel .tree-info-panel,
+.hero-info-panel .operational-feature-info-panel {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
+}
+
+.hero-info-panel {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(94, 107, 84, .42) transparent !important;
+}
+.hero-info-panel::-webkit-scrollbar { width: 6px !important; }
+.hero-info-panel::-webkit-scrollbar-thumb {
+  background: rgba(94, 107, 84, .42) !important;
+  border-radius: 999px !important;
+}
+
+@media (max-height: 850px) {
+  .hero-legend-panel {
+    top: 76px !important;
+    height: 315px !important;
+    min-height: 315px !important;
+    max-height: 315px !important;
+  }
+
+  .hero-info-panel {
+    top: 403px !important;
+    max-height: calc(100% - 417px) !important;
+  }
+}

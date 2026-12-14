@@ -14,6 +14,7 @@ import { calculateAreaSelectionStatistics, calculateFarmSummary, calculateStatis
 import type { AreaSelection, CensusFilters, SelectedMapFeature, TreePoint, TreePolygon } from "@/types";
 import type { AgriMapHandle } from "@/map/mapViewFactory";
 import { DEFAULT_LAYER_VISIBILITY } from "@/config/operationalLayers";
+import { loadAddedFeatures, saveAddedFeatures } from "@/services/addedFeatures";
 
 const EMPTY_FILTERS: CensusFilters = {
   governorate: null,
@@ -53,14 +54,12 @@ function groupPolygonTypes(polygons: TreePolygon[], farmIds: Set<string> | null,
 
 export function Dashboard() {
   const { loading, error, farms, treePoints: sourceTreePoints, treePolygons: sourceTreePolygons, filterOptions } = useCensusData();
-  const [addedTreePoints, setAddedTreePoints] = useState<TreePoint[]>(() => {
-    try { return JSON.parse(localStorage.getItem("agri-added-tree-points") || "[]"); } catch { return []; }
-  });
-  const [addedTreePolygons, setAddedTreePolygons] = useState<TreePolygon[]>(() => {
-    try { return JSON.parse(localStorage.getItem("agri-added-tree-polygons") || "[]"); } catch { return []; }
-  });
-  const treePoints = useMemo(() => [...sourceTreePoints, ...addedTreePoints], [sourceTreePoints, addedTreePoints]);
-  const treePolygons = useMemo(() => [...sourceTreePolygons, ...addedTreePolygons], [sourceTreePolygons, addedTreePolygons]);
+  // Added features are kept in this browser only. The map gets the original
+  // data and draws added items itself; merged copies are used for statistics.
+  const [added, setAdded] = useState(loadAddedFeatures);
+  useEffect(() => { saveAddedFeatures(added); }, [added]);
+  const treePoints = useMemo(() => [...sourceTreePoints, ...added.trees], [sourceTreePoints, added.trees]);
+  const treePolygons = useMemo(() => [...sourceTreePolygons, ...added.areas], [sourceTreePolygons, added.areas]);
   const [filters, setFilters] = useState<CensusFilters>(EMPTY_FILTERS);
   const [selectedFarmId, setSelectedFarmId] = useState<string | null>(null);
   const [selectedAreaSelection, setSelectedAreaSelection] = useState<AreaSelection | null>(null);
@@ -68,13 +67,6 @@ export function Dashboard() {
   const [layerVisibility, setLayerVisibility] = useState({ ...DEFAULT_LAYER_VISIBILITY });
   const location = useLocation();
   const mapHandleRef = useRef<AgriMapHandle | null>(null);
-
-  useEffect(() => {
-    localStorage.setItem("agri-added-tree-points", JSON.stringify(addedTreePoints));
-  }, [addedTreePoints]);
-  useEffect(() => {
-    localStorage.setItem("agri-added-tree-polygons", JSON.stringify(addedTreePolygons));
-  }, [addedTreePolygons]);
 
   useEffect(() => {
     const incomingFarmId = (location.state as { selectedFarmId?: string } | null)?.selectedFarmId;
@@ -113,8 +105,15 @@ export function Dashboard() {
       const ids = new Set(selectedAreaSelection.treeIds);
       return groupPointTypes(treePoints.filter((p) => ids.has(p.treeId)), null, filters);
     }
+    // Use the farm summary when a farm is selected. The summary includes the
+    // geometry fallback for records whose Farm_ID is missing/incorrect (e.g. B12),
+    // so the legend now matches the vegetation visibly inside the farm and the
+    // Farm / Area Information totals.
+    if (selectedFarmId && selectedFarmSummary) {
+      return selectedFarmSummary.treeTypeBreakdown;
+    }
     return groupPointTypes(treePoints, selectedFarmIdsForContext, legendFilters);
-  }, [treePoints, selectedAreaSelection, selectedFarmIdsForContext, legendFilters, filters]);
+  }, [treePoints, selectedAreaSelection, selectedFarmId, selectedFarmSummary, selectedFarmIdsForContext, legendFilters, filters]);
   const legendPolygonTypes = useMemo(() => {
     if (selectedAreaSelection) {
       const ids = new Set(selectedAreaSelection.areaIds);
@@ -149,8 +148,10 @@ export function Dashboard() {
         <div className="hero-map-fill">
           <MapView
             farms={farms}
-            treePoints={treePoints}
-            treePolygons={treePolygons}
+            treePoints={sourceTreePoints}
+            treePolygons={sourceTreePolygons}
+            addedTrees={added.trees}
+            addedAreas={added.areas}
             layerVisibility={layerVisibility}
             mapHandleRef={mapHandleRef}
             focusFarmId={selectedFarmId}
@@ -170,8 +171,8 @@ export function Dashboard() {
               setSelectedFarmId(null);
               setSelectedAreaSelection(null);
             }}
-            onAddTree={(tree) => setAddedTreePoints((current) => [...current, tree])}
-            onAddTreeArea={(area) => setAddedTreePolygons((current) => [...current, area])}
+            onAddTree={(tree) => setAdded((a) => ({ ...a, trees: [...a.trees, tree] }))}
+            onAddTreeArea={(area) => setAdded((a) => ({ ...a, areas: [...a.areas, area] }))}
           />
         </div>
 

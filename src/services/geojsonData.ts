@@ -25,6 +25,17 @@ type LocalCensusData = {
 
 let cache: LocalCensusData | null = null;
 let loadPromise: Promise<LocalCensusData> | null = null;
+function cleanText(value: unknown): string {
+  return String(value ?? "").trim();
+}
+
+function cleanFarmId(value: unknown): string {
+  const raw = cleanText(value).toUpperCase();
+  const match = raw.match(/^([A-Z]+)0*(\d+)$/);
+  if (!match) return raw;
+  const n = Number(match[2]);
+  return `${match[1]}${n < 10 ? `0${n}` : n}`;
+}
 
 function centroidOfRings(rings: number[][][]): [number, number] {
   const outer = rings[0] ?? [];
@@ -54,21 +65,26 @@ export async function loadLocalGeoJsonCensus(): Promise<LocalCensusData> {
   if (loadPromise) return loadPromise;
 
   loadPromise = (async () => {
-    const [farmsFc, pointsFc, polygonsFc] = await Promise.all([
+    const [farmsFc, pointsFc, polygonsFc, sourceFarmsFc, sourceVegetationFc] = await Promise.all([
       fetchGeoJson(LOCAL_GEOJSON_PATHS.FARM_BOUNDARIES),
       fetchGeoJson(LOCAL_GEOJSON_PATHS.TREE_POINTS),
       fetchGeoJson(LOCAL_GEOJSON_PATHS.TREE_POLYGONS),
+      fetchGeoJson(`${LOCAL_GEOJSON_PATHS.SOURCE_ROOT}/Farm_Area.geojson`),
+      fetchGeoJson(`${LOCAL_GEOJSON_PATHS.SOURCE_ROOT}/Vegetation.geojson`),
     ]);
+    const sourceFarmAttributes = new Map(sourceFarmsFc.features.map((f) => [cleanFarmId(f.properties.Farm_ID), f.properties] as const));
+    const sourceVegetationAttributes = new Map(sourceVegetationFc.features.map((f) => [cleanText(f.properties.Veg_ID ?? f.properties.Vegetation_ID ?? f.properties.Tree_ID), f.properties] as const));
 
     const farms: FarmBoundary[] = farmsFc.features.map((f) => {
       const rings = f.geometry.coordinates as number[][][];
       return {
-        farmId: f.properties.Farm_ID,
-        governorate: f.properties.Governorate,
-        wilayat: f.properties.Wilayat,
+        farmId: cleanFarmId(f.properties.Farm_ID),
+        governorate: cleanText(f.properties.Governorate),
+        wilayat: cleanText(f.properties.Wilayat),
         farmAreaHa: f.properties.Farm_Area ?? 0,
         rings,
         centroid: centroidOfRings(rings),
+        rawAttributes: sourceFarmAttributes.get(cleanFarmId(f.properties.Farm_ID)) ?? f.properties,
       };
     });
 
@@ -76,30 +92,30 @@ export async function loadLocalGeoJsonCensus(): Promise<LocalCensusData> {
       const [longitude, latitude] = f.geometry.coordinates as [number, number];
       return {
         treeId: f.properties.Tree_ID,
-        farmId: f.properties.Farm_ID ?? "",
-        treeType: f.properties.Tree_Type ?? "Unknown",
-        treeTypeAr: f.properties.Vegetation_Type_AR ?? undefined,
+        farmId: cleanFarmId(f.properties.Farm_ID),
+        treeType: cleanText(f.properties.Tree_Type) || "Unknown",
+        treeTypeAr: cleanText(f.properties.Vegetation_Type_AR) || undefined,
         vegetationHeight: f.properties.Vegetation_Height ?? null,
         vegetationHealth: f.properties.Vegetation_Health ?? null,
         canopyDiameter: f.properties.Canopy_Diameter ?? null,
         longitude,
         latitude,
-        governorate: f.properties.Governorate ?? "",
-        wilayat: f.properties.Wilayat ?? "",
+        governorate: cleanText(f.properties.Governorate),
+        wilayat: cleanText(f.properties.Wilayat),
       };
     });
 
     const treePolygons: TreePolygon[] = polygonsFc.features.map((f) => {
       const rings = f.geometry.coordinates as number[][][];
       return {
-        areaId: f.properties.Area_ID,
-        farmId: f.properties.Farm_ID ?? "",
-        treeType: f.properties.Tree_Type,
+        areaId: cleanText(f.properties.Area_ID),
+        farmId: cleanFarmId(f.properties.Farm_ID),
+        treeType: cleanText(f.properties.Tree_Type) || "Unknown",
         treeCount: f.properties.Tree_Count ?? 0,
         grassPointCount: f.properties.Grass_Point_Count ?? undefined,
         areaHa: f.properties.Area_Ha ?? 0,
-        governorate: f.properties.Governorate,
-        wilayat: f.properties.Wilayat,
+        governorate: cleanText(f.properties.Governorate),
+        wilayat: cleanText(f.properties.Wilayat),
         rings,
         centroid: centroidOfRings(rings),
       };

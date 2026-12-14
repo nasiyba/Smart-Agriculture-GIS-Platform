@@ -13,6 +13,7 @@ export interface FarmBoundary {
   /** Ring geometry as [lon, lat][] — populated from the FeatureLayer geometry. */
   rings: number[][][];
   centroid: [number, number];
+  rawAttributes?: Record<string, unknown>;
 }
 
 export interface TreePoint {
@@ -27,6 +28,7 @@ export interface TreePoint {
   latitude: number;
   governorate: string;
   wilayat: string;
+  rawAttributes?: Record<string, unknown>;
 }
 
 export interface TreePolygon {
@@ -41,6 +43,7 @@ export interface TreePolygon {
   wilayat: string;
   rings: number[][][];
   centroid: [number, number];
+  rawAttributes?: Record<string, unknown>;
 }
 
 /** Aggregated per-farm rollup used by the Farms table and farm info panel. */

@@ -17,6 +17,34 @@ import type {
 // for the mock data path and for farm-level drill-downs.
 // ---------------------------------------------------------------------------
 
+function cleanText(value: unknown): string {
+  return String(value ?? "").trim();
+}
+
+function normalizeFarmId(value: unknown): string {
+  const raw = cleanText(value).toUpperCase();
+  const match = raw.match(/^([A-Z]+)0*(\d+)$/);
+  return match ? `${match[1]}${Number(match[2])}` : raw;
+}
+
+function pointInRing(longitude: number, latitude: number, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    const crosses = yi > latitude !== yj > latitude;
+    const xAtY = ((xj - xi) * (latitude - yi)) / ((yj - yi) || Number.EPSILON) + xi;
+    if (crosses && longitude < xAtY) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInsideFarm(point: TreePoint, farm: FarmBoundary): boolean {
+  const outer = farm.rings?.[0] ?? [];
+  if (outer.length < 3) return false;
+  return pointInRing(point.longitude, point.latitude, outer);
+}
+
 function matchesFilters(
   filters: CensusFilters,
   governorate: string,
@@ -26,7 +54,7 @@ function matchesFilters(
 ): boolean {
   if (filters.governorate && filters.governorate !== governorate) return false;
   if (filters.wilayat && filters.wilayat !== wilayat) return false;
-  if (filters.farmId && filters.farmId !== farmId) return false;
+  if (filters.farmId && normalizeFarmId(filters.farmId) !== normalizeFarmId(farmId)) return false;
   if (filters.treeType && treeType && filters.treeType !== treeType) return false;
   return true;
 }
@@ -45,7 +73,9 @@ function groupPointCounts(
 ): Map<string, number> {
   const map = new Map<string, number>();
   for (const pt of points) {
-    const k = pt[key];
+    let k = cleanText(pt[key]);
+    if (!k && key === "treeType") k = "Unknown";
+    if (!k) continue;
     map.set(k, (map.get(k) ?? 0) + 1);
   }
   return map;
@@ -106,7 +136,9 @@ export function calculateStatistics(
 
   const farmsByWilayatMap = new Map<string, number>();
   for (const f of farms) {
-    farmsByWilayatMap.set(f.wilayat, (farmsByWilayatMap.get(f.wilayat) ?? 0) + 1);
+    const wilayat = cleanText(f.wilayat);
+    if (!wilayat) continue;
+    farmsByWilayatMap.set(wilayat, (farmsByWilayatMap.get(wilayat) ?? 0) + 1);
   }
   const farmsByWilayat = [...farmsByWilayatMap.entries()]
     .map(([wilayat, count]) => ({
@@ -121,8 +153,8 @@ export function calculateStatistics(
     totalTrees,
     treeTypeCount: byType.size,
     totalSurveyedAreaHa: Math.round(farms.reduce((s, f) => s + f.farmAreaHa, 0) * 10) / 10,
-    governoratesCovered: new Set(farms.map((f) => f.governorate)).size,
-    wilayatsCovered: new Set(farms.map((f) => f.wilayat)).size,
+    governoratesCovered: new Set(farms.map((f) => cleanText(f.governorate)).filter(Boolean)).size,
+    wilayatsCovered: new Set(farms.map((f) => cleanText(f.wilayat)).filter(Boolean)).size,
     treesByType,
     treesByWilayat,
     treesByGovernorate,
@@ -135,8 +167,17 @@ export function calculateFarmSummary(
   allPoints: TreePoint[],
   allPolygons: TreePolygon[]
 ): FarmSummary {
-  const points = allPoints.filter((p) => p.farmId === farm.farmId);
-  const polygons = allPolygons.filter((p) => p.farmId === farm.farmId);
+  const farmKey = normalizeFarmId(farm.farmId);
+  let points = allPoints.filter((p) => normalizeFarmId(p.farmId) === farmKey);
+  const polygons = allPolygons.filter((p) => normalizeFarmId(p.farmId) === farmKey);
+
+  // Some updated vegetation records have incorrect/missing Farm_ID values even though
+  // their coordinates are visibly inside the farm polygon (B12 is the current example).
+  // If the direct join returns nothing, derive the farm membership from geometry.
+  if (points.length === 0) {
+    points = allPoints.filter((p) => pointInsideFarm(p, farm));
+  }
+
   const totalTrees = calculateTotalTrees(points, polygons);
   const byType = groupPointCounts(points, "treeType");
 
@@ -199,8 +240,8 @@ export function calculateAreaSelectionStatistics(
     totalTrees,
     treeTypeCount: byType.size,
     totalSurveyedAreaHa: Math.round(farms.reduce((s, f) => s + f.farmAreaHa, 0) * 10) / 10,
-    governoratesCovered: new Set(farms.map((f) => f.governorate)).size,
-    wilayatsCovered: new Set(farms.map((f) => f.wilayat)).size,
+    governoratesCovered: new Set(farms.map((f) => cleanText(f.governorate)).filter(Boolean)).size,
+    wilayatsCovered: new Set(farms.map((f) => cleanText(f.wilayat)).filter(Boolean)).size,
     treesByType,
     treesByWilayat,
     treesByGovernorate,

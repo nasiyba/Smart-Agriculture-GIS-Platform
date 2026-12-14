@@ -9,6 +9,11 @@ import { formatSquareMeters } from "@/utils/areaUnits";
 
 const EMPTY_FILTERS: CensusFilters = { governorate: null, wilayat: null, farmId: null, treeType: null };
 
+function farmNumber(farmId: string): number {
+  const match = String(farmId ?? "").match(/(\d+)/);
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+}
+
 export function Farms() {
   const { loading, farms, treePoints, treePolygons, filterOptions } = useCensusData();
   const [filters, setFilters] = useState<CensusFilters>(EMPTY_FILTERS);
@@ -21,7 +26,10 @@ export function Farms() {
         (!filters.wilayat || f.wilayat === filters.wilayat) &&
         (!filters.farmId || f.farmId === filters.farmId)
     );
-    return buildFarmSummaries(filteredFarms, treePoints, treePolygons);
+    return buildFarmSummaries(filteredFarms, treePoints, treePolygons).sort((a, b) => {
+      const numeric = farmNumber(a.farmId) - farmNumber(b.farmId);
+      return numeric !== 0 ? numeric : a.farmId.localeCompare(b.farmId);
+    });
   }, [farms, treePoints, treePolygons, filters]);
 
   const columns: DataTableColumn<FarmSummary>[] = [

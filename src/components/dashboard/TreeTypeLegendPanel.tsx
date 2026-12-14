@@ -59,9 +59,9 @@ function OperationalLegendSection() {
           <div className="operational-legend-item" key={item.key}>
             <span
               className={`operational-legend-symbol operational-legend-symbol--${item.geometry}`}
-              style={{ "--legend-color": item.color } as any}
+              style={{ "--legend-color": item.color, background: item.geometry === "polygon" ? "transparent" : undefined, borderColor: item.color, borderStyle: item.key === "animalPens" ? "dotted" : item.key === "buildings" || item.key === "landCover" || item.key === "shadeHouses" || item.key === "solarPanels" ? "dashed" : "solid", borderWidth: item.geometry === "polygon" ? 2 : undefined } as any}
             />
-            <span>{item.key === "agriculturalFields" ? "Agricultural Fields · crop classes" : item.label}</span>
+            <span>{item.label}</span>
           </div>
         ))}
       </div>
