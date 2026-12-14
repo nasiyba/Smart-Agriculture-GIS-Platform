@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist --dotfiles"
+    "deploy": "gh-pages -d dist --dotfiles --add"
   },
   "dependencies": {
     "@arcgis/core": "^4.30.9",
